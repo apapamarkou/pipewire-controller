@@ -70,6 +70,7 @@ include = [
 testpaths = ["tests"]
 addopts = "-v"
 pythonpath = ["src"]
+qt_api = "pyqt6"
 
 [tool.ruff]
 src = ["src"]
