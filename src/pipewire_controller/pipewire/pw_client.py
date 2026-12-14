@@ -58,7 +58,7 @@ def get_graph() -> PipeWireGraph | None:
         raw = _run_check(["pw-dump"])
         data = json.loads(raw)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
-        log.warning("pw-dump failed: %s", exc)
+        log.warning("pw-dump failed: %s", exc, exc_info=True)
         return None
 
     settings = _parse_settings()
@@ -170,7 +170,10 @@ def _get_volume_mute(node_id: int) -> tuple[float, bool]:
         vol = float(m.group(1)) if m else 1.0
         muted = "[MUTED]" in out
         return vol, muted
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return 1.0, False
     except Exception:
+        log.warning("get-volume(%d) failed unexpectedly", node_id, exc_info=True)
         return 1.0, False
 
 
@@ -197,7 +200,7 @@ def _parse_settings() -> GraphSettings:
                     if m:
                         defaults[key] = m.group(1)
     except Exception as exc:
-        log.warning("pw-metadata read failed: %s", exc)
+        log.warning("pw-metadata read failed: %s", exc, exc_info=True)
 
     def _int(k: str) -> int:
         try:
@@ -269,7 +272,7 @@ def _get_defaults() -> tuple[int | None, int | None]:
                     else:
                         source_id = nid
     except Exception as exc:
-        log.warning("wpctl status failed: %s", exc)
+        log.warning("wpctl status failed: %s", exc, exc_info=True)
     return sink_id, source_id
 
 
@@ -291,14 +294,16 @@ def _set_default_device(node_id: int, is_sink: bool) -> bool:
             if obj.get("id") == node_id:
                 node_name = obj.get("info", {}).get("props", {}).get("node.name")
                 break
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        log.debug("pw-dump node.name lookup failed: %s", exc)
     except Exception:
-        pass
+        log.warning("pw-dump node.name lookup failed unexpectedly", exc_info=True)
 
     try:
         # Set session default via wpctl
         _run_check(["wpctl", "set-default", str(node_id)])
     except Exception as exc:
-        log.error("set_default_%s(%d) wpctl failed: %s", kind, node_id, exc)
+        log.error("set_default_%s(%d) wpctl failed: %s", kind, node_id, exc, exc_info=True)
         return False
 
     if node_name:
@@ -308,7 +313,7 @@ def _set_default_device(node_id: int, is_sink: bool) -> bool:
             try:
                 _run_check(["pw-metadata", "-n", "default", "0", key, name_json])
             except Exception as exc:
-                log.warning("set_default_%s metadata %s failed: %s", kind, key, exc)
+                log.warning("set_default_%s metadata %s failed: %s", kind, key, exc, exc_info=True)
 
     log.info("Default %s set to %d (%s)", kind, node_id, node_name or "?")
     return True
@@ -334,7 +339,7 @@ def set_volume(node_id: int, volume: float) -> bool:
         _run_check(["wpctl", "set-volume", str(node_id), f"{vol:.2f}"])
         return True
     except Exception as exc:
-        log.error("set_volume(%d, %.2f) failed: %s", node_id, vol, exc)
+        log.error("set_volume(%d, %.2f) failed: %s", node_id, vol, exc, exc_info=True)
         return False
 
 
@@ -344,7 +349,7 @@ def set_mute(node_id: int, muted: bool) -> bool:
         _run_check(["wpctl", "set-mute", str(node_id), "1" if muted else "0"])
         return True
     except Exception as exc:
-        log.error("set_mute(%d, %s) failed: %s", node_id, muted, exc)
+        log.error("set_mute(%d, %s) failed: %s", node_id, muted, exc, exc_info=True)
         return False
 
 
@@ -363,7 +368,7 @@ def set_force_rate(rate: int) -> bool:
         log.info("clock.force-rate set to %d", rate)
         return True
     except Exception as exc:
-        log.error("set_force_rate(%d) failed: %s", rate, exc)
+        log.error("set_force_rate(%d) failed: %s", rate, exc, exc_info=True)
         return False
 
 
@@ -378,7 +383,7 @@ def set_force_quantum(quantum: int) -> bool:
         log.info("clock.force-quantum set to %d", quantum)
         return True
     except Exception as exc:
-        log.error("set_force_quantum(%d) failed: %s", quantum, exc)
+        log.error("set_force_quantum(%d) failed: %s", quantum, exc, exc_info=True)
         return False
 
 
@@ -402,7 +407,9 @@ def move_stream_to_node(stream_id: int, target_node_id: int) -> bool:
         _run_check(["wpctl", "move", str(stream_id), str(target_node_id)])
         return True
     except Exception as exc:
-        log.warning("move_stream(%d → %d) failed: %s", stream_id, target_node_id, exc)
+        log.warning(
+            "move_stream(%d → %d) failed: %s", stream_id, target_node_id, exc, exc_info=True
+        )
         return False
 
 
@@ -411,7 +418,10 @@ def get_streams() -> list[dict[str, Any]]:
     try:
         raw = _run_check(["pw-dump"])
         data = json.loads(raw)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return []
     except Exception:
+        log.warning("get_streams failed unexpectedly", exc_info=True)
         return []
 
     streams = []

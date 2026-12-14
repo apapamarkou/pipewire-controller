@@ -70,7 +70,10 @@ def _service_active(unit: str) -> bool:
             timeout=_TIMEOUT,
         )
         return r.stdout.strip() == "active"
+    except (OSError, subprocess.SubprocessError):
+        return False
     except Exception:
+        log.warning("systemctl is-active %s failed unexpectedly", unit, exc_info=True)
         return False
 
 
@@ -86,7 +89,10 @@ def _pipewire_version() -> str | None:
             if "libpipewire" in line.lower() or "pipewire" in line.lower():
                 return line.strip()
         return r.stdout.strip().splitlines()[0] if r.stdout.strip() else None
+    except (OSError, subprocess.SubprocessError):
+        return None
     except Exception:
+        log.warning("pipewire --version failed unexpectedly", exc_info=True)
         return None
 
 
@@ -147,7 +153,7 @@ def detect_system() -> SystemStatus:
             ),
         )
     except Exception as exc:
-        log.error("System detection failed: %s", exc)
+        log.error("System detection failed: %s", exc, exc_info=True)
         return SystemStatus(
             pipewire=ComponentStatus("PipeWire", False, False),
             wireplumber=ComponentStatus("WirePlumber", False, False),

@@ -5,7 +5,10 @@
 from __future__ import annotations
 
 import importlib.resources
+import logging
 import threading
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
@@ -39,11 +42,13 @@ from .theme import (
     TEXT_SECONDARY,
 )
 
+log = logging.getLogger(__name__)
+
 # Local fallback - look in package data first, then docs for development
 try:
     with importlib.resources.files("pipewire_controller") as pkg_dir:
         _GUIDE_LOCAL = pkg_dir / "text" / "PipewireSetupGuide.md"
-except Exception:
+except (ModuleNotFoundError, OSError, AttributeError, TypeError):
     _GUIDE_LOCAL = Path(__file__).parent.parent.parent / "docs" / "PipewireSetupGuide.md"
 
 # GitHub raw URL for fallback
@@ -61,8 +66,10 @@ def _load_guide() -> str:
             guide_path = pkg_dir / "text" / "PipewireSetupGuide.md"
             if guide_path.exists():
                 return _extract_distro_section(guide_path.read_text())
+    except (ModuleNotFoundError, OSError, UnicodeDecodeError, AttributeError, TypeError):
+        log.debug("Packaged setup guide unavailable", exc_info=True)
     except Exception:
-        pass
+        log.warning("Unexpected error loading packaged setup guide", exc_info=True)
 
     # Fall back to local file for development
     if _GUIDE_LOCAL.exists():
@@ -70,11 +77,13 @@ def _load_guide() -> str:
 
     # Try GitHub as last resort
     try:
-        import urllib.request
-
         with urllib.request.urlopen(_GUIDE_URL, timeout=5) as r:
             return _extract_distro_section(r.read().decode())
+    except (urllib.error.URLError, OSError, UnicodeDecodeError, ValueError):
+        log.warning("Could not fetch setup guide from %s", _GUIDE_URL, exc_info=True)
+        return "Could not load setup guide."
     except Exception:
+        log.warning("Unexpected error loading setup guide", exc_info=True)
         return "Could not load setup guide."
 
 
