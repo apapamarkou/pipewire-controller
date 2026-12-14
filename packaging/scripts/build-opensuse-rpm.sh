@@ -45,7 +45,7 @@ docker run --rm \
         rm -rf pipewire-controller-$VERSION/
         cp /src/packaging/specs/pipewire-controller.spec \$RPMBUILD/SPECS/
         sed -i 's|python3 -m pip install --no-build-isolation --root=%{buildroot} --prefix=%{_prefix} .|pip3 install --no-deps --root=%{buildroot} --prefix=%{_prefix} /wheels/pipewire_controller-*.whl|' \$RPMBUILD/SPECS/pipewire-controller.spec
-        sed -i 's|Requires:.*python3-pyqt6.*|Requires:       python3-qt6 >= 6.4|' \$RPMBUILD/SPECS/pipewire-controller.spec
+        sed -i 's|Requires:.*python3-pyqt6.*|Requires:       (python313-PyQt6 >= 6.4 or python3-PyQt6 >= 6.4)|' \$RPMBUILD/SPECS/pipewire-controller.spec
         rpmbuild -ba \
             --define '_topdir '\$RPMBUILD \
             --define 'dist .opensuse${SUSE_VER}' \
