@@ -1,7 +1,5 @@
 """Offscreen pytest-qt smoke tests: construct each dialog and ControlPanel."""
 
-import pytest
-
 from pipewire_controller.system_ops import InstallRecipe
 from pipewire_controller.ui.dialogs.about import AboutDialog
 from pipewire_controller.ui.dialogs.config_manager import ConfigManagerDialog

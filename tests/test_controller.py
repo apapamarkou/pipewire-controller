@@ -58,7 +58,9 @@ def make_node(node_id, kind, positions):
 
 def make_graph(nodes):
     settings = GraphSettings(48000, 256, [48000], 32, 8192, 0, 0)
-    return PipeWireGraph(nodes=nodes, settings=settings, default_sink_id=None, default_source_id=None)
+    return PipeWireGraph(
+        nodes=nodes, settings=settings, default_sink_id=None, default_source_id=None
+    )
 
 
 @pytest.fixture
