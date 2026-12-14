@@ -60,16 +60,17 @@ pip install -e ".[dev]"
    - Add tests for new functionality
    - Update documentation
 
-3. **Run tests**
+3. **Run checks** (see [Make Targets](#make-targets))
    ```bash
-   pytest
-   pytest --cov=src/pipewire_controller
+   make test
+   make typecheck
+   make coverage
    ```
 
-4. **Format code**
+4. **Lint and format code**
    ```bash
-   black src/ tests/
-   ruff check src/ tests/
+   make lint
+   make lint-fix   # auto-fix ruff and black issues
    ```
 
 5. **Commit changes**
@@ -82,6 +83,17 @@ pip install -e ".[dev]"
    ```bash
    git push origin feature/your-feature-name
    ```
+
+#### Make Targets
+
+| Target | What it runs |
+|--------|--------------|
+| `make lint` | `ruff check src/ tests/`, `black --check src/ tests/`, and `shellcheck packaging/scripts/*.sh`. Ruff and black failures fail the target. Shellcheck findings are reported but do not fail it. |
+| `make test` | `pytest tests/ -v` with `PYTHONPATH=src`. |
+| `make typecheck` | `mypy src`. |
+| `make coverage` | `pytest tests/` with `--cov=pipewire_controller --cov-report=term-missing`, run with `QT_QPA_PLATFORM=offscreen` so Qt tests work without a display. Prints missing line numbers per module. |
+
+Run `make lint`, `make test`, and `make typecheck` before opening a PR. CI runs the same checks. `make lint-fix` applies ruff and black fixes automatically. Run `make help` for the full target list.
 
 #### Commit Message Convention
 
@@ -183,7 +195,13 @@ def test_set_sample_rate_success(mock_subprocess_run):
 ### Running Tests
 
 ```bash
-# All tests
+# All tests (same as `make test`)
+make test
+
+# With coverage (same as `make coverage`)
+make coverage
+
+# Or call pytest directly
 pytest
 
 # Specific file

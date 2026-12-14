@@ -263,23 +263,39 @@ pipewire-controller/
 │   ├── __main__.py          # entry point
 │   ├── config.py            # named presets, persistence
 │   ├── controller.py        # application controller (wires PW ↔ UI)
+│   ├── controller_config.py # controller-side preset handling
 │   ├── detection.py         # PipeWire/WirePlumber/JACK detection
 │   ├── friendly_names.py    # device/channel renaming
 │   ├── latency.py           # signal analysis (chirp, cross-correlation)
 │   ├── log.py               # structured logging
 │   ├── metering.py          # Peak/RMS/LUFS analysis engine
 │   ├── shortcuts.py         # keyboard shortcut abstraction
+│   ├── system_ops.py        # distro detection, package install helpers
+│   ├── capture/
+│   │   ├── manager.py       # CaptureManager: owns all pw-record streams
+│   │   ├── pipeline.py      # block reading and numpy analysis
+│   │   ├── plan.py          # Stream_Plan computation and diffing
+│   │   └── stream.py        # one pw-record process + reader thread
 │   ├── pipewire/
 │   │   ├── model.py         # AudioNode, GraphSettings, PipeWireGraph
 │   │   └── pw_client.py     # pw-dump/pw-metadata/wpctl interface
 │   └── ui/
 │       ├── accordion.py     # collapsible section widget
-│       ├── dialogs.py       # About, SystemInfo, ConfigManager, LatencyWizard
 │       ├── panel.py         # ControlPanel (docked/floating)
 │       ├── theme.py         # dark studio color constants + stylesheets
+│       ├── tray.py          # system tray icon
 │       ├── components/
+│       │   ├── combo_box.py
 │       │   ├── flat_button.py
-│       │   └── meter_bar.py # vertical dBFS meter bar
+│       │   ├── meter_bar.py     # vertical dBFS meter bar
+│       │   └── stereo_widgets.py
+│       ├── dialogs/
+│       │   ├── about.py
+│       │   ├── config_manager.py
+│       │   ├── guide.py
+│       │   ├── install.py
+│       │   ├── latency_wizard.py
+│       │   └── system_info.py
 │       └── sections/
 │           ├── devices.py       # Devices / I/O section
 │           ├── samplerate.py    # Sample Rate / Quantum section
@@ -288,12 +304,14 @@ pipewire-controller/
 │           ├── master_meter.py  # Master/Surround meter section
 │           └── config_section.py # Configuration section
 ├── tests/                   # pytest test suite
+├── docs/
+│   ├── CONTRIBUTING.md
+│   └── PipewireSetupGuide.md
 ├── packaging/
-│   ├── scripts/
-│   │   ├── build-tarball.sh
-│   │   └── test-tarball.sh
+│   ├── scripts/             # build and test scripts (see Packaging)
 │   └── specs/
-│       └── pipewire-controller.desktop
+│       ├── pipewire-controller.desktop
+│       └── pipewire-controller.spec
 ├── resources/icons/
 ├── .github/workflows/ci.yml
 ├── install
@@ -302,6 +320,9 @@ pipewire-controller/
 └── pyproject.toml
 ```
 
+See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for the development workflow and
+[docs/PipewireSetupGuide.md](docs/PipewireSetupGuide.md) for PipeWire setup.
+
 ### Architecture
 
 ```
@@ -309,16 +330,20 @@ UI (Qt widgets)
     ↓ signals
 AppController
     ↓ calls
-PipeWire services (pw_client.py)
-    ↓ subprocess
-pw-dump / pw-metadata / wpctl
-
-Audio analysis (metering.py, latency.py)
-    ↓ numpy arrays
-ChannelMeter / LUFSMeter / LatencyMeasurement
-    ↓ snapshots
-UI meter widgets
+PipeWire services (pw_client.py)      CaptureManager (capture/)
+    ↓ subprocess                          ↓ one pw-record per node
+pw-dump / pw-metadata / wpctl         reader threads
+                                          ↓ numpy arrays
+                                      ChannelMeter / LUFSMeter
+                                          ↓ snapshots
+                                      UI meter widgets
 ```
+
+Capture: the `CaptureManager` runs exactly one `pw-record` stream per sink or
+source node (not per channel). Each stream has a reader thread that reads
+fixed-size blocks of whole frames and feeds them to numpy-based analysis in
+`metering.py`. When the graph changes, only streams whose node, channel count
+or target changed are restarted; the others keep running.
 
 The UI thread never performs blocking PipeWire or audio-analysis operations.
 
@@ -328,13 +353,32 @@ The UI thread never performs blocking PipeWire or audio-analysis operations.
 make test           # run test suite
 make lint           # check code style
 make lint-fix       # auto-fix code style
+make typecheck      # run mypy
+make coverage       # tests with coverage
 ```
 
-### Building a package
+### Packaging
+
+Scripts in `packaging/scripts`:
+
+| Script | Purpose |
+|--------|---------|
+| `build-tarball.sh` | Build the `.tar.gz` |
+| `build-appimage.sh` | Build the AppImage |
+| `build-deb.sh` | Build `.deb` packages (Debian, Ubuntu) |
+| `build-fedora-rpm.sh` | Build Fedora `.rpm` and `.src.rpm` |
+| `build-opensuse-rpm.sh` | Build openSUSE `.rpm` and `.src.rpm` |
+| `build-arch-pkgbuild.sh` | Generate the Arch Linux PKGBUILD |
+| `packages.sh` | Build all package formats |
+| `test-packages.sh` | Test all built packages |
+| `test-tarball.sh` | Test the tarball without Docker |
+
+Supported formats: tar.gz, AppImage, deb, rpm (Fedora, openSUSE), Arch PKGBUILD.
 
 ```bash
 make package        # build tar.gz
 make package-test   # test the package (no Docker required)
+make packages       # build all formats
 ```
 
 ---
