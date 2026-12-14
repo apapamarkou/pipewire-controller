@@ -7,6 +7,11 @@
 A professional Linux desktop application for controlling and monitoring PipeWire,
 designed specifically for DAW and audio-production workflows.
 
+|Video|Screenshot|
+|----|----|
+|https://github.com/user-attachments/assets/bc332a18-836e-4654-a017-32683d4c160a|<img width="1920" height="1080" alt="Screenshot_20261214_190530" src="https://github.com/user-attachments/assets/dd91fdd4-e497-4ca9-9ffb-62ddcc0d4cac" />|
+|Video|Screenshot|
+|<img width="1920" height="1080" alt="Screenshot_20261214_190550" src="https://github.com/user-attachments/assets/b2fa319b-27d2-43d3-8056-3e09ca125240" />|<img width="1920" height="1080" alt="Screenshot_20261214_190624" src="https://github.com/user-attachments/assets/f0c825af-452f-4bdf-af2e-35f948d56771" />|
 ---
 
 ## Features
