@@ -436,6 +436,8 @@ class AppController:
                     str(_CAPTURE_RATE),
                     "--format",
                     "f32",
+                    "--container",
+                    "raw",
                     "--latency",
                     "512",
                     "-P",

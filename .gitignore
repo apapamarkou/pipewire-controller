@@ -56,3 +56,5 @@ Thumbs.db
 # Project specific
 *.pid
 packaging/output/
+.ruff_cache/
+.mypy_cache/

@@ -81,7 +81,7 @@ def _load_guide() -> str:
 def _extract_distro_section(content: str) -> str:
     """Extract the section for the detected distro from the guide content."""
     distro_id, _ = detect_distro()
-    
+
     # Map distro IDs to section headers (e.g., "fedora" -> "# Fedora")
     distro_map = {
         "arch": "# Arch",
@@ -89,16 +89,16 @@ def _extract_distro_section(content: str) -> str:
         "fedora": "# Fedora",
         "ubuntu": "# Ubuntu",
     }
-    
+
     target_prefix = distro_map.get(distro_id, "")
     if not target_prefix:
         # If distro not found, return entire content
         return content
-    
+
     lines = content.split("\n")
     result_lines = []
     in_target_section = False
-    
+
     for line in lines:
         # Check if we hit a new top-level section (starts with #)
         stripped = line.lstrip()
@@ -111,11 +111,11 @@ def _extract_distro_section(content: str) -> str:
                 in_target_section = True
                 result_lines.append(line)
                 continue
-        
+
         # If we're in the target section, collect lines
         if in_target_section:
             result_lines.append(line)
-    
+
     return "\n".join(result_lines).strip()
 
 
