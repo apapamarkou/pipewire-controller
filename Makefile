@@ -1,4 +1,4 @@
-.PHONY: run test lint lint-fix clean install uninstall packages package test-packages test-package help
+.PHONY: run test typecheck coverage lint lint-fix clean install uninstall packages package test-packages test-package help
 
 APP_NAME  := pipewire-controller
 SRC_DIR   := src/pipewire_controller
@@ -11,6 +11,8 @@ help:
 	@echo ""
 	@echo "  make run           - Run the application"
 	@echo "  make test          - Run test suite"
+	@echo "  make typecheck     - Run mypy type checks"
+	@echo "  make coverage      - Run tests with coverage report"
 	@echo "  make lint          - Check code style"
 	@echo "  make lint-fix      - Auto-fix code style"
 	@echo "  make install       - Install for development"
@@ -27,6 +29,12 @@ run:
 
 test:
 	PYTHONPATH=src python3 -m pytest tests/ -v
+
+typecheck:
+	mypy src
+
+coverage:
+	QT_QPA_PLATFORM=offscreen PYTHONPATH=src python3 -m pytest tests/ --cov=pipewire_controller --cov-report=term-missing
 
 lint:
 	ruff check src/ tests/

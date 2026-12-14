@@ -83,3 +83,24 @@ ignore = ["E501"]
 [tool.black]
 line-length = 100
 target-version = ["py310"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+
+# Shrinking list: remove entries as modules are fixed.
+[[tool.mypy.overrides]]
+module = [
+    "pipewire_controller.controller",
+    "pipewire_controller.pipewire.pw_client",
+    "pipewire_controller.system_ops",
+    "pipewire_controller.ui.accordion",
+    "pipewire_controller.ui.components.stereo_widgets",
+    "pipewire_controller.ui.dialogs",
+    "pipewire_controller.ui.panel",
+    "pipewire_controller.ui.sections.devices",
+    "pipewire_controller.ui.sections.master_meter",
+    "pipewire_controller.ui.sections.meters",
+    "pipewire_controller.ui.tray",
+]
+ignore_errors = true
