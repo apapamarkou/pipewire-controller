@@ -96,7 +96,7 @@ module = [
     "pipewire_controller.system_ops",
     "pipewire_controller.ui.accordion",
     "pipewire_controller.ui.components.stereo_widgets",
-    "pipewire_controller.ui.dialogs",
+    "pipewire_controller.ui.dialogs.*",
     "pipewire_controller.ui.panel",
     "pipewire_controller.ui.sections.devices",
     "pipewire_controller.ui.sections.master_meter",
