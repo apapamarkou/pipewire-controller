@@ -341,7 +341,7 @@ make package-test   # test the package (no Docker required)
 
 ## License
 
-GNU General Public License v3.0 — see [LICENSE](LICENSE).
+GNU General Public License v3.0 or later (GPL-3.0-or-later) — see [LICENSE](LICENSE).
 
 ## Author
 

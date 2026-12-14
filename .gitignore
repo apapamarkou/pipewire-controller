@@ -24,6 +24,7 @@ wheels/
 # PyInstaller
 *.manifest
 *.spec
+!packaging/specs/*.spec
 
 # Unit test / coverage reports
 htmlcov/

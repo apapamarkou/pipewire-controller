@@ -20,6 +20,7 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Multimedia :: Sound/Audio",
 ]
 dependencies = ["PyQt6>=6.4", "numpy>=1.24"]
@@ -49,16 +50,18 @@ packages = ["src/pipewire_controller"]
 [tool.hatch.build.targets.wheel]
 packages = ["src/pipewire_controller"]
 include = [
-    "src/pipewire_controller/resources",
-    "src/pipewire_controller/resources/**",
     "src/pipewire_controller/text",
     "src/pipewire_controller/text/**",
 ]
 
 [tool.hatch.build.targets.sdist]
 include = [
-    "src/pipewire_controller/resources",
-    "src/pipewire_controller/resources/**",
+    "src/pipewire_controller",
+    "resources",
+    "tests",
+    "README.md",
+    "LICENSE",
+    "pyproject.toml",
     "src/pipewire_controller/text",
     "src/pipewire_controller/text/**",
 ]
