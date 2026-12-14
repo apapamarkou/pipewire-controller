@@ -13,14 +13,14 @@ Responsibilities:
 
 from __future__ import annotations
 
-import subprocess
-import threading
-
 from PyQt6.QtCore import QTimer
 
+from .capture.manager import CaptureManager
+from .capture.pipeline import MeterPipeline
+from .capture.plan import node_channel_names
 from .config import active_preset, save, save_preset
 from .log import get_logger
-from .metering import ChannelMeter, LUFSMeter, StereoAnalyzer, mean_square_k_weighted
+from .metering import ChannelMeter
 from .pipewire import pw_client
 from .pipewire.model import GraphSettings, PipeWireGraph
 from .ui.panel import ControlPanel
@@ -35,8 +35,6 @@ log = get_logger("controller")
 
 _REFRESH_MS = 2000
 _METER_MS = 100
-_CAPTURE_RATE = 48000
-_CAPTURE_FRAMES = 512
 
 
 def _with_force_rate(s: GraphSettings, rate: int) -> GraphSettings:
@@ -60,7 +58,9 @@ class AppController:
     Created by TrayApp after the panel is initialized.
     """
 
-    def __init__(self, panel: ControlPanel, config: dict) -> None:
+    def __init__(
+        self, panel: ControlPanel, config: dict, capture_manager: CaptureManager | None = None
+    ) -> None:
         self._panel = panel
         self._config = config
         self._graph: PipeWireGraph | None = None
@@ -81,21 +81,11 @@ class AppController:
         self._tooltip_cb = None  # callable(rate, quantum, period_ms, preset_name)
 
         # Audio capture state
-        self._output_meters: list[ChannelMeter] = []
-        self._input_meters: list[ChannelMeter] = []
-        self._lufs_meters: list[LUFSMeter] = []  # one per output channel
-        self._lufs_buffer: dict[int, list[float]] = {}  # ch_idx -> pending samples
-        self._stereo_analyzer = StereoAnalyzer()
-        # Flat output-meter indices for the L and R master channel selections.
-        # -1 means "not selected". Updated from the GUI thread; read by capture threads.
+        self._pipeline = MeterPipeline()
+        self._capture_manager = capture_manager or CaptureManager(self._pipeline)
+        self._pipeline = getattr(self._capture_manager, "_pipeline", self._pipeline)
         self._stereo_l_idx: int = -1
         self._stereo_r_idx: int = -1
-        self._capture_out_proc: subprocess.Popen | None = None
-        self._capture_out_thread: threading.Thread | None = None
-        # per source node: node_id -> (proc, thread, [ChannelMeter, ...])
-        self._capture_in_procs: dict[int, tuple[subprocess.Popen, threading.Thread]] = {}
-        self._all_procs: list[subprocess.Popen] = []  # every proc ever launched
-        self._capture_lock = threading.Lock()
 
         self._build_sections()
         self._connect_signals()
@@ -254,7 +244,8 @@ class AppController:
         if new_l != self._stereo_l_idx or new_r != self._stereo_r_idx:
             self._stereo_l_idx = new_l
             self._stereo_r_idx = new_r
-            self._stereo_analyzer.reset()
+            self._pipeline.set_stereo_indices(new_l, new_r)
+            self._pipeline.stereo_analyzer.reset()
 
     def _refresh_graph(self) -> None:
         graph = pw_client.get_graph()
@@ -297,285 +288,50 @@ class AppController:
     # ── Meter channel population + capture ───────────────────────────────────
 
     def _update_meter_channels(self, graph) -> None:
-        # One meter per channel per node — flat list matching capture interleave order
+        # One meter per channel per node, in capture interleave order
         input_meters = [
             ChannelMeter(name=pos, node_name=n.display_name, channel_number=i)
             for n in graph.sources
-            for i, pos in enumerate(
-                n.channel_positions if n.channel_positions else ["L", "R"][: n.channel_count]
-            )
+            for i, pos in enumerate(node_channel_names(n))
         ]
         output_meters = [
             ChannelMeter(name=pos, node_name=n.display_name, channel_number=i)
             for n in graph.sinks
-            for i, pos in enumerate(
-                n.channel_positions if n.channel_positions else ["L", "R"][: n.channel_count]
-            )
+            for i, pos in enumerate(node_channel_names(n))
         ]
 
         in_key = [(m.node_name, m.name) for m in input_meters]
         out_key = [(m.node_name, m.name) for m in output_meters]
         if in_key != getattr(self, "_last_in_key", None):
             self._input_meter_section.set_channels(input_meters)
-            with self._capture_lock:
-                self._input_meters = input_meters
+            self._pipeline.set_meters("in", input_meters)
             self._last_in_key = in_key
-            self._restart_input_capture(graph.sources)
         if out_key != getattr(self, "_last_out_key", None):
             self._output_meter_section.set_channels(output_meters)
-            with self._capture_lock:
-                self._output_meters = output_meters
-                self._lufs_meters = [LUFSMeter(sample_rate=_CAPTURE_RATE) for _ in output_meters]
-                self._lufs_buffer = {i: [] for i in range(len(output_meters))}
-            self._stereo_analyzer.reset()
+            self._pipeline.set_meters("out", output_meters)
+            self._pipeline.stereo_analyzer.reset()
             self._last_out_key = out_key
-            self._restart_output_capture()
 
         # Per-channel names for master meter: "Device FL", "Device FR", etc.
         output_channel_names = [
-            f"{n.display_name} {pos}"
-            for n in graph.sinks
-            for pos in (
-                n.channel_positions if n.channel_positions else ["L", "R"][: n.channel_count]
-            )
+            f"{n.display_name} {pos}" for n in graph.sinks for pos in node_channel_names(n)
         ]
         self._master_meter_section.update_available_outputs(output_channel_names)
         self._resolve_stereo_indices()
-
-    def _restart_output_capture(self) -> None:
-        if self._capture_out_proc is not None:
-            try:
-                self._capture_out_proc.terminate()
-                self._capture_out_proc.wait(timeout=2)
-            except Exception:
-                pass
-            self._capture_out_proc = None
-
-        if self._graph is None:
-            return
-        meter_offset = 0
-        for node in self._graph.sinks:
-            ch_count = node.channel_count or 2
-            proc = self._launch_pw_record(
-                name=f"pipewire-controller-out-{node.id}",
-                channels=ch_count,
-                target=str(node.id),
-                extra_props={
-                    "stream.capture.sink": "true",
-                    "node.passive": "true",
-                    "node.dont-reconnect": "true",
-                },
-            )
-            if proc is None:
-                meter_offset += ch_count
-                continue
-            offset = meter_offset
-            t = threading.Thread(
-                target=self._capture_loop_channels,
-                args=(proc, ch_count, offset, "out"),
-                daemon=True,
-            )
-            t.start()
-            meter_offset += ch_count
-
-    def _restart_input_capture(self, sources) -> None:
-        for proc, _ in self._capture_in_procs.values():
-            try:
-                proc.terminate()
-                proc.wait(timeout=2)
-            except Exception:
-                pass
-        self._capture_in_procs.clear()
-
-        meter_offset = 0
-        for node in sources:
-            ch_count = node.channel_count or 2
-            target = str(node.props.get("object.serial") or node.id)
-            proc = self._launch_pw_record(
-                name=f"pipewire-controller-in-{node.id}",
-                channels=ch_count,
-                target=target,
-                extra_props={
-                    "node.passive": "true",
-                },
-            )
-            if proc is None:
-                meter_offset += ch_count
-                continue
-            offset = meter_offset
-            t = threading.Thread(
-                target=self._capture_loop_channels,
-                args=(proc, ch_count, offset, "in"),
-                daemon=True,
-            )
-            self._capture_in_procs[node.id] = (proc, t)
-            t.start()
-            meter_offset += ch_count
-
-    def _launch_pw_record(
-        self,
-        name: str,
-        channels: int,
-        target: str = "auto",
-        extra_props: dict | None = None,
-    ) -> subprocess.Popen | None:
-        import json as _json
-
-        props = {"node.name": name, "media.name": name}
-        if extra_props:
-            props.update(extra_props)
-        try:
-            proc = subprocess.Popen(
-                [
-                    "pw-record",
-                    "--target",
-                    target,
-                    "--channels",
-                    str(channels),
-                    "--rate",
-                    str(_CAPTURE_RATE),
-                    "--format",
-                    "f32",
-                    "--container",
-                    "raw",
-                    "--latency",
-                    "512",
-                    "-P",
-                    _json.dumps(props),
-                    "-",
-                ],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-            )
-            self._all_procs.append(proc)
-            return proc
-        except FileNotFoundError:
-            log.warning("pw-record not found — meters disabled")
-            return None
-
-    def _stop_capture(self) -> None:
-        if self._capture_out_proc is not None:
-            try:
-                self._capture_out_proc.terminate()
-                self._capture_out_proc.wait(timeout=2)
-            except Exception:
-                pass
-            self._capture_out_proc = None
-        for proc, _ in list(self._capture_in_procs.values()):
-            try:
-                proc.terminate()
-                proc.wait(timeout=2)
-            except Exception:
-                pass
-        self._capture_in_procs.clear()
+        self._capture_manager.apply(graph)
 
     def shutdown(self) -> None:
         """Clean up all capture processes. Call before app exit."""
         self._refresh_timer.stop()
         self._meter_timer.stop()
-        for proc in self._all_procs:
-            try:
-                if proc.poll() is None:
-                    proc.terminate()
-            except Exception:
-                pass
-        for proc in self._all_procs:
-            try:
-                proc.wait(timeout=2)
-            except Exception:
-                pass
-        self._all_procs.clear()
-        self._capture_in_procs.clear()
-        self._capture_out_proc = None
+        self._capture_manager.shutdown()
         log.info("Controller shutdown complete")
 
-    def _capture_loop_channels(
-        self,
-        proc: subprocess.Popen,
-        ch_count: int,
-        meter_offset: int,
-        direction: str,  # "in" or "out"
-    ) -> None:
-        import numpy as np
-
-        bytes_per_frame = ch_count * 4
-        chunk = bytes_per_frame * _CAPTURE_FRAMES
-        # After this many consecutive silent blocks, force meters to zero.
-        # At 100ms meter interval and 512 frames @ 48kHz (~10ms/block) that’s ~0.5s of silence.
-        _SILENCE_BLOCKS = 50
-        silent_count = 0
-
-        def _meters():
-            lst = self._input_meters if direction == "in" else self._output_meters
-            with self._capture_lock:
-                return lst[meter_offset : meter_offset + ch_count]
-
-        def _reset():
-            for meter in _meters():
-                meter.peak_linear = 0.0
-                meter.rms_linear = 0.0
-            if direction == "out":
-                self._stereo_analyzer.reset()
-
-        while proc.poll() is None:
-            data = proc.stdout.read(chunk)
-            if not data:
-                break
-            n_frames = len(data) // bytes_per_frame
-            if n_frames == 0:
-                continue
-            samples = np.frombuffer(data[: n_frames * bytes_per_frame], dtype=np.float32)
-            samples = samples.reshape(-1, ch_count)
-            # Detect silence: all samples below noise floor
-            if np.max(np.abs(samples)) < 1e-6:
-                silent_count += 1
-                if silent_count >= _SILENCE_BLOCKS:
-                    _reset()
-                    silent_count = 0
-                continue
-            silent_count = 0
-            for i, meter in enumerate(_meters()):
-                meter.process_block(samples[:, i])
-
-            # Feed stereo analyzer using the master-section channel selections.
-            # _stereo_l_idx / _stereo_r_idx are flat output-meter indices;
-            # translate to local column indices for this node's capture block.
-            if direction == "out":
-                l_flat = self._stereo_l_idx
-                r_flat = self._stereo_r_idx
-                l_col = l_flat - meter_offset
-                r_col = r_flat - meter_offset
-                if l_flat >= 0 and r_flat >= 0 and 0 <= l_col < ch_count and 0 <= r_col < ch_count:
-                    self._stereo_analyzer.process_block(samples[:, l_col], samples[:, r_col])
-
-            # Accumulate LUFS blocks for output channels (400ms blocks at capture rate)
-            if direction == "out":
-                _lufs_block_size = int(0.4 * _CAPTURE_RATE)
-                with self._capture_lock:
-                    for i in range(ch_count):
-                        abs_idx = meter_offset + i
-                        if abs_idx not in self._lufs_buffer:
-                            continue
-                        self._lufs_buffer[abs_idx].extend(samples[:, i].tolist())
-                        while len(self._lufs_buffer[abs_idx]) >= _lufs_block_size:
-                            block = np.array(
-                                self._lufs_buffer[abs_idx][:_lufs_block_size], dtype=np.float32
-                            )
-                            self._lufs_buffer[abs_idx] = self._lufs_buffer[abs_idx][
-                                _lufs_block_size:
-                            ]
-                            if abs_idx < len(self._lufs_meters):
-                                ms = mean_square_k_weighted(block, _CAPTURE_RATE)
-                                self._lufs_meters[abs_idx].process_block(ms)
-
-        # Process ended — reset to silence
-        _reset()
-
     def _push_meter_snapshots(self) -> None:
-        with self._capture_lock:
-            out_snaps = [m.snapshot() for m in self._output_meters]
-            in_snaps = [m.snapshot() for m in self._input_meters]
-            lufs_meters = list(self._lufs_meters)
+        with self._pipeline.lock:
+            out_snaps = [m.snapshot() for m in self._pipeline.output_meters]
+            in_snaps = [m.snapshot() for m in self._pipeline.input_meters]
+            lufs_meters = list(self._pipeline.lufs_meters)
 
         if out_snaps:
             self._output_meter_section.update_meters(out_snaps)
@@ -604,7 +360,7 @@ class AppController:
             )
             # Push stereo analysis snapshot
             if self._master_meter_section.current_mode == "Stereo":
-                stereo_snap = self._stereo_analyzer.snapshot()
+                stereo_snap = self._pipeline.stereo_analyzer.snapshot()
                 if stereo_snap.was_reset:
                     self._master_meter_section.update_stereo(0.0, None, clear=True)
                 else:
@@ -619,11 +375,11 @@ class AppController:
 
     def _on_output_clear(self) -> None:
         """Clear LUFS meters and master meter when output CLEAR is pressed."""
-        with self._capture_lock:
-            for lm in self._lufs_meters:
+        with self._pipeline.lock:
+            for lm in self._pipeline.lufs_meters:
                 lm.reset()
-            self._lufs_buffer = {i: [] for i in range(len(self._output_meters))}
-        self._stereo_analyzer.reset()
+            self._pipeline.lufs_buffer = {i: [] for i in range(len(self._pipeline.output_meters))}
+        self._pipeline.stereo_analyzer.reset()
         self._master_meter_section.clear()
 
     def _on_default_sink_changed(self, node_id: int) -> None:

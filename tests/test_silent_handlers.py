@@ -9,9 +9,7 @@ SRC = Path(__file__).resolve().parent.parent / "src" / "pipewire_controller"
 
 _LOG_METHODS = {"debug", "info", "warning", "error", "exception", "critical", "log"}
 
-# TODO(task 6): remove. The pw-record teardown handlers in controller.py are
-# replaced by CaptureManager, after which this allowlist must be empty.
-_ALLOWED_SILENT = {"controller.py": 6}
+_ALLOWED_SILENT: dict[str, int] = {}
 
 
 def _is_broad(handler: ast.ExceptHandler) -> bool:
