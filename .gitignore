@@ -58,3 +58,4 @@ Thumbs.db
 packaging/output/
 .ruff_cache/
 .mypy_cache/
+.kiro
