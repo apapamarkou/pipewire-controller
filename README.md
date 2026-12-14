@@ -4,8 +4,7 @@
 [![License](https://img.shields.io/github/license/apapamarkou/pipewire-controller?style=for-the-badge)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?style=for-the-badge)](https://python.org)
 
-A professional Linux desktop application for controlling and monitoring PipeWire,
-designed specifically for DAW and audio-production workflows.
+**Unleash the power of Linux audio.** Configure PipeWire on the fly, with no config files and no restarts. Whether you're a professional in the studio or just listening to your music, monitor your sound like a pro without opening a DAW or loading a single mastering plugin.
 
 |Video|Screenshot|
 |----|----|
