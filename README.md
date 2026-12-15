@@ -52,7 +52,7 @@
 
 ### Distro specific packages
 
-Visit the latest release page and download a package for your Linux distro.
+Visit the latest [release page](https://github.com/apapamarkou/pipewire-controller/releases) and download a package for your Linux distro.
 
 ### One-command install
 
