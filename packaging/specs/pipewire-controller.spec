@@ -1,5 +1,5 @@
 Name:           pipewire-controller
-Version:        2.0.0
+Version:        2.1.0
 Release:        1%{?dist}
 Summary:        PipeWire Audio Control Center — DAW Companion for Linux
 
@@ -61,5 +61,9 @@ gtk-update-icon-cache -f -t %{_datadir}/icons/hicolor &>/dev/null || :
 %{_datadir}/applications/pipewire-controller.desktop
 
 %changelog
+* Fri Jan 01 2027 Andrianos Papamarkou <andrianos@example.com> - 2.1.0-1
+- Capture meters only while the panel is open and their section is expanded
+- Save section expanded/collapsed state as soon as it changes
+
 * Wed Jan 01 2025 Andrianos Papamarkou <andrianos@example.com> - 2.0.0-1
 - Initial RPM release

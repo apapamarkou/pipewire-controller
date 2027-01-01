@@ -1,3 +1,10 @@
+pipewire-controller (2.1.0) unstable; urgency=medium
+
+  * Capture meters only while the panel is open and their section is expanded.
+  * Save section expanded/collapsed state as soon as it changes.
+
+ -- Andrianos Papamarkou <andrianos@example.com>  Fri, 01 Jan 2027 00:00:00 +0000
+
 pipewire-controller (2.0.0) unstable; urgency=medium
 
   * Initial Debian package release.

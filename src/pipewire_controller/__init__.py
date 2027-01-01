@@ -2,5 +2,5 @@
 # Copyright (C) 2024 Andrianos Papamarkou
 """PipeWire Audio Control Center — DAW Companion."""
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 __author__ = "Andrianos Papamarkou"

@@ -27,6 +27,7 @@
 - **Master / surround meter** — Mono, Stereo, 2.1, Quadro, 5.1, 7.1, Custom
 - **LUFS metering** — LUFS-M, LUFS-S, LUFS-I per ITU-R BS.1770-4
 - **Correlation Meter/Goniometer** - Mastering stereo phase meter.
+- **Low idle CPU use** — meters run only while the panel is open and their section is expanded
 - **Named configurations** — save, load, edit, delete presets. Easy enable autoload on startup with a button on top of the panel
 - **Dark studio UI** — professional compact audio-oriented appearance
 - **Dark/Light tray icon** — easy toggle between dark/light icon to match your desktop theme.

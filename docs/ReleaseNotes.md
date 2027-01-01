@@ -1,5 +1,37 @@
 # Release Notes
 
+## v2.1.0 — Lower CPU use
+
+### Changes
+
+- **Meters run only when you can see them.** Audio is captured only while the panel is open and the matching meter section is expanded. With the panel closed, no meter capture processes run. Before, all meters ran continuously, which one user measured at 20% of a CPU thread (Intel i7-10870H).
+- **Less processing with Master Meter collapsed.** LUFS and stereo analysis run only while Master Meter is expanded.
+- **Section state is saved immediately.** Expanded and collapsed sections are written to the configuration on each click, not only when you quit.
+
+### Behaviour to be aware of
+
+While a meter is not running it records nothing. Clips and peaks during that time are not detected, and LUFS-I does not include that audio.
+
+### Packages included
+
+Every package installs the same application, with `PyQt6` (>= 6.4) and `numpy` (>= 1.24) as Python dependencies. PipeWire and WirePlumber must be present on the system. Python 3.10 or newer is required.
+
+| Package | File | Target |
+|---------|------|--------|
+| Debian | `pipewire-controller_2.1.0_all~13.deb` | Debian 13 |
+| Ubuntu | `pipewire-controller_2.1.0_all~26.04.deb` | Ubuntu 26.04 (24.04 is also configured as a build target) |
+| Fedora RPM | `pipewire-controller-2.1.0-1.fc44.noarch.rpm`, `...fc45.noarch.rpm`, and matching `.src.rpm` | Fedora 44 and 45 |
+| openSUSE RPM | `pipewire-controller-2.1.0-1.opensusetumbleweed.noarch.rpm` and `.src.rpm` | openSUSE Tumbleweed |
+| AppImage | `PipeWireController-2.1.0-x86_64.AppImage` | Any x86_64 distribution, no installation needed |
+| Tarball | `pipewire-controller-2.1.0-linux.tar.gz` | Manual or generic installation |
+| Python wheel / sdist | built with `hatchling` | `pip` installs, which provide the `pipewire-controller` command |
+
+### Upgrading from v2.0.0
+
+Install the new package or re-run the one-command installer. Your configuration is kept.
+
+---
+
 ## v2.0.0 — Complete Makeover
 
 v2.0.0 is a ground-up rewrite of PipeWire Controller. The codebase was restructured, the UI was rebuilt, and the project now ships native packages for several distributions.
