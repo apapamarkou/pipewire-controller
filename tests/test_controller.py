@@ -27,9 +27,11 @@ class FakeCaptureManager:
         self._pipeline = MeterPipeline()
         self.applied = []
         self.shutdowns = 0
+        self.directions = None
 
-    def apply(self, graph):
+    def apply(self, graph, directions):
         self.applied.append(graph)
+        self.directions = directions
 
     def shutdown(self):
         self.shutdowns += 1
@@ -71,6 +73,7 @@ def setup(app, monkeypatch):
     monkeypatch.setattr(ctl.pw_client, "get_graph", lambda: state["graph"])
     monkeypatch.setattr(ctl.pw_client, "clear_force_rate", lambda: True)
     monkeypatch.setattr(ctl.pw_client, "clear_force_quantum", lambda: True)
+    monkeypatch.setattr(ctl, "save_config", lambda config: True)
     fake = FakeCaptureManager()
     panel = ControlPanel({})
     controller = ctl.AppController(panel, {"window": {}}, capture_manager=fake)
@@ -122,9 +125,48 @@ def test_unavailable_graph_skips_update(setup):
 
 def test_shutdown_stops_timers_and_manager(setup):
     controller, fake, _ = setup
+    controller._panel.show()
     assert controller._refresh_timer.isActive()
     assert controller._meter_timer.isActive()
     controller.shutdown()
     assert not controller._refresh_timer.isActive()
     assert not controller._meter_timer.isActive()
     assert fake.shutdowns == 1
+
+
+def test_hidden_panel_captures_nothing(setup):
+    controller, fake, _ = setup
+    assert fake.directions == frozenset()
+    assert not controller._meter_timer.isActive()
+    controller._panel.show()
+    assert fake.directions == {"in", "out"}
+    assert controller._meter_timer.isActive()
+    controller._panel.hide()
+    assert fake.directions == frozenset()
+    assert not controller._meter_timer.isActive()
+
+
+def test_capture_follows_expanded_sections(setup):
+    controller, fake, _ = setup
+    panel = controller._panel
+    panel.show()
+
+    def collapse_or_expand(key):
+        panel.get_section(key)._toggle()
+
+    collapse_or_expand("input_meters")
+    assert fake.directions == {"out"}
+    collapse_or_expand("master_meter")
+    assert fake.directions == {"out"}
+    assert not fake._pipeline.analyze_master
+    collapse_or_expand("output_meters")
+    assert fake.directions == frozenset()
+    assert not controller._meter_timer.isActive()
+    collapse_or_expand("master_meter")
+    assert fake.directions == {"out"}
+    assert fake._pipeline.analyze_master
+    assert panel._config["window"]["accordion_state"] == {
+        "input_meters": False,
+        "output_meters": False,
+        "master_meter": True,
+    }

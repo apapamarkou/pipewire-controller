@@ -323,3 +323,15 @@ def test_manager_stop_zeroes_slice():
     mgr.apply(graph())
     assert pipeline.output_meters[0].peak_linear == 0.0
     mgr.shutdown()
+
+
+def test_manager_stops_unwanted_directions():
+    mgr, rec, _ = make_manager()
+    g = graph(sinks=[node(1)], sources=[node(2)])
+    mgr.apply(g, frozenset())
+    assert rec.specs == []
+    mgr.apply(g)
+    mgr.apply(g, frozenset({"out"}))
+    stopped = {s.direction for s, p in zip(rec.specs, rec.procs) if p.terminated}
+    assert stopped == {"in"}
+    mgr.shutdown()

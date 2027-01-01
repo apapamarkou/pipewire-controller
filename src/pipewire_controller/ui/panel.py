@@ -141,6 +141,8 @@ class ControlPanel(QWidget):
 
     closed = pyqtSignal()
     tray_icon_changed = pyqtSignal(str)  # emits "dark" or "light"
+    visibility_changed = pyqtSignal()
+    section_toggled = pyqtSignal(str, bool)  # key, expanded
 
     def __init__(self, config: dict, parent: QWidget | None = None) -> None:
         super().__init__(
@@ -220,6 +222,7 @@ class ControlPanel(QWidget):
 
     def _on_section_toggled(self, key: str, expanded: bool) -> None:
         self._config.setdefault("window", {}).setdefault("accordion_state", {})[key] = expanded
+        self.section_toggled.emit(key, expanded)
 
     def _on_autoload_toggled(self, autoload: bool) -> None:
         self._config.setdefault("window", {})["auto_load"] = autoload
@@ -304,6 +307,11 @@ class ControlPanel(QWidget):
     def showEvent(self, event) -> None:
         super().showEvent(event)
         self._set_skip_taskbar()
+        self.visibility_changed.emit()
+
+    def hideEvent(self, event) -> None:
+        super().hideEvent(event)
+        self.visibility_changed.emit()
 
     def save_geometry(self) -> None:
         self._config.setdefault("window", {})["width"] = self.width()

@@ -26,11 +26,14 @@ class CaptureManager:
         self._closed = False
         self.disabled = False
 
-    def apply(self, graph: Any) -> None:
+    def apply(
+        self, graph: Any, directions: frozenset[Direction] = frozenset({"in", "out"})
+    ) -> None:
+        """Run streams for ``graph`` in ``directions`` only; stop all others."""
         with self._lock:
             if self.disabled or self._closed:
                 return
-            wanted = specs_from_graph(graph)
+            wanted = [s for s in specs_from_graph(graph) if s.direction in directions]
             running = dict(enumerate(self._specs.values()))
             plan = plan_streams(running, wanted)
 

@@ -27,6 +27,8 @@ class MeterPipeline:
         # Flat output-meter indices for the master L/R selection; -1 = not selected.
         self.stereo_l_idx = -1
         self.stereo_r_idx = -1
+        # Stereo and LUFS analysis are only shown by the master meter.
+        self.analyze_master = True
         self._silent: dict[tuple[Direction, int], int] = {}
 
     def set_meters(self, direction: Direction, meters: list[ChannelMeter]) -> None:
@@ -69,7 +71,7 @@ class MeterPipeline:
             for i, meter in enumerate(meters[offset : offset + channels]):
                 meter.process_block(samples[:, i])
 
-        if spec.direction != "out":
+        if spec.direction != "out" or not self.analyze_master:
             return
 
         l_col = self.stereo_l_idx - offset

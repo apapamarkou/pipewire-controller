@@ -17,7 +17,8 @@ from PyQt6.QtCore import QTimer
 
 from .capture.manager import CaptureManager
 from .capture.pipeline import MeterPipeline
-from .capture.plan import node_channel_names
+from .capture.plan import Direction, node_channel_names
+from .config import save as save_config
 from .controller_config import ConfigMixin
 from .log import get_logger
 from .metering import ChannelMeter
@@ -96,7 +97,10 @@ class AppController(ConfigMixin):
 
         self._meter_timer = QTimer()
         self._meter_timer.timeout.connect(self._push_meter_snapshots)
-        self._meter_timer.start(_METER_MS)
+        self._shut_down = False
+
+        self._panel.visibility_changed.connect(self._sync_capture)
+        self._panel.section_toggled.connect(self._on_section_toggled)
 
         # Initial load
         self._refresh_graph()
@@ -295,10 +299,40 @@ class AppController(ConfigMixin):
         ]
         self._master_meter_section.update_available_outputs(output_channel_names)
         self._resolve_stereo_indices()
-        self._capture_manager.apply(graph)
+        self._sync_capture()
+
+    # ── Capture gating: only meter what is on screen ─────────────────────────
+
+    def _is_shown(self, key: str) -> bool:
+        section = self._panel.get_section(key)
+        return self._panel.isVisible() and section is not None and section.is_expanded()
+
+    def _sync_capture(self) -> None:
+        """Start or stop capture streams and the meter timer to match the UI."""
+        if self._shut_down or self._graph is None:
+            return
+        directions: set[Direction] = set()
+        if self._is_shown("input_meters"):
+            directions.add("in")
+        master = self._is_shown("master_meter")
+        if master or self._is_shown("output_meters"):
+            directions.add("out")
+        if self._pipeline.analyze_master and not master:
+            self._pipeline.stereo_analyzer.reset()
+        self._pipeline.analyze_master = master
+        self._capture_manager.apply(self._graph, frozenset(directions))
+        if not directions:
+            self._meter_timer.stop()
+        elif not self._meter_timer.isActive():
+            self._meter_timer.start(_METER_MS)
+
+    def _on_section_toggled(self, key: str, expanded: bool) -> None:
+        save_config(self._config)  # persist now; the app may not exit via Quit
+        self._sync_capture()
 
     def shutdown(self) -> None:
         """Clean up all capture processes. Call before app exit."""
+        self._shut_down = True
         self._refresh_timer.stop()
         self._meter_timer.stop()
         self._capture_manager.shutdown()
@@ -310,8 +344,10 @@ class AppController(ConfigMixin):
             in_snaps = [m.snapshot() for m in self._pipeline.input_meters]
             lufs_meters = list(self._pipeline.lufs_meters)
 
-        if out_snaps:
+        if out_snaps and self._is_shown("output_meters"):
             self._output_meter_section.update_meters(out_snaps)
+
+        if out_snaps and self._is_shown("master_meter"):
             # Aggregate LUFS across all output channels (mean of active meters)
             lufs_m: float | None = None
             lufs_s: float | None = None
@@ -345,7 +381,7 @@ class AppController(ConfigMixin):
                         correlation=stereo_snap.correlation,
                         gonio_xy=stereo_snap.gonio_xy,
                     )
-        if in_snaps:
+        if in_snaps and self._is_shown("input_meters"):
             self._input_meter_section.update_meters(in_snaps)
 
     # ── Device handlers ───────────────────────────────────────────────────────
