@@ -60,3 +60,4 @@ packaging/output/
 .ruff_cache/
 .mypy_cache/
 .kiro
+.directory
